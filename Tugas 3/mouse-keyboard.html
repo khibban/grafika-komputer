@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tugas 3 Grafika Komputer - Program 2</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+      color: white;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 30px;
+      width: 100%;
+      max-width: 800px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 10px;
+      text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    .subtitle {
+      font-size: 1.2rem;
+      margin-bottom: 20px;
+      opacity: 0.9;
+    }
+
+    .canvas-container {
+      background-color: rgba(0, 0, 0, 0.7);
+      padding: 20px;
+      border-radius: 15px;
+      box-shadow: 0 10px 20px rgba(0, 0, 0, 0.3);
+      justify-content: center; 
+      align-items: center;
+    }
+
+    #glCanvas {
+      width: 400px;
+      height: 400px;
+      display: block;
+      background-color: black;
+      border-radius: 8px;
+      margin: 0 auto;
+    }
+
+    .info {
+      margin-top: 15px;
+      text-align: center;
+      font-size: 1rem;
+      background-color: rgba(255,255,255,0.1);
+      padding: 10px;
+      border-radius: 8px;
+    }
+
+    footer {
+      margin-top: 40px;
+      text-align: center;
+      opacity: 0.8;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Tugas 3 Grafika Komputer</h1>
+    <p class="subtitle">Grafik statis dengan kontrol mouse & keyboard</p>
+  </header>
+
+  <div class="canvas-container">
+    <canvas id="glCanvas" width="400" height="400"></canvas>
+    <div class="info">
+      Tekan <b>1</b> = Line Chart | <b>2</b> = Bar Chart | <b>3</b> = Sine Wave <br>
+      Klik mouse = ganti warna grafik
+    </div>
+  </div>
+
+  <footer>
+    <p>Program WebGL - Grafik Statis dengan Interaksi</p>
+  </footer>
+
+  <script>
+    function main() {
+      const canvas = document.getElementById("glCanvas");
+      const gl = canvas.getContext("webgl");
+      if (!gl) {
+        alert("Browser tidak mendukung WebGL");
+        return;
+      }
+
+      const vsSource = `
+        attribute vec2 aVertexPosition;
+        void main(void) {
+          gl_Position = vec4(aVertexPosition, 0.0, 1.0);
+        }
+      `;
+
+      const fsSource = `
+        precision mediump float;
+        uniform vec4 uColor;
+        void main(void) {
+          gl_FragColor = uColor;
+        }
+      `;
+
+      const shaderProgram = initShaderProgram(gl, vsSource, fsSource);
+      const programInfo = {
+        program: shaderProgram,
+        attribLocations: {
+          vertexPosition: gl.getAttribLocation(shaderProgram, "aVertexPosition"),
+        },
+        uniformLocations: {
+          color: gl.getUniformLocation(shaderProgram, "uColor"),
+        },
+      };
+
+      function makeLineChart() {
+        let data = [];
+        for (let i = 0; i < 50; i++) {
+          let x = (i / 50) * 2 - 1;
+          let y = (Math.random() * 2 - 1) * 0.5;
+          data.push(x, y);
+        }
+        return new Float32Array(data);
+      }
+
+      function makeBarChart() {
+        let data = [];
+        let barCount = 10;
+        let barWidth = 2 / barCount * 0.8;
+        for (let i = 0; i < barCount; i++) {
+          let xCenter = (i / barCount) * 2 - 1 + barWidth / 2;
+          let height = Math.random() * 0.8;
+          let left = xCenter - barWidth / 2;
+          let right = xCenter + barWidth / 2;
+          let bottom = -0.9;
+          let top = -0.9 + height;
+          data.push(
+            left, bottom,  right, bottom,  left, top,
+            left, top,     right, bottom,  right, top
+          );
+        }
+        return new Float32Array(data);
+      }
+
+      function makeSineWave() {
+        let data = [];
+        for (let i = 0; i < 100; i++) {
+          let x = (i / 100) * 2 - 1;
+          let y = Math.sin(x * Math.PI * 3) * 0.5;
+          data.push(x, y);
+        }
+        return new Float32Array(data);
+      }
+
+      let currentChart = "line";
+      let chartData = makeLineChart();
+      let color = [0.2, 1.0, 0.2, 1.0];
+      const buffer = gl.createBuffer();
+
+      function render() {
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(programInfo.program);
+        gl.uniform4fv(programInfo.uniformLocations.color, color);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        gl.bufferData(gl.ARRAY_BUFFER, chartData, gl.STATIC_DRAW);
+        gl.vertexAttribPointer(programInfo.attribLocations.vertexPosition, 2, gl.FLOAT, false, 0, 0);
+        gl.enableVertexAttribArray(programInfo.attribLocations.vertexPosition);
+
+        if (currentChart === "line" || currentChart === "sine") {
+          gl.drawArrays(gl.LINE_STRIP, 0, chartData.length / 2);
+        } else if (currentChart === "bar") {
+          gl.drawArrays(gl.TRIANGLES, 0, chartData.length / 2);
+        }
+      }
+      render();
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "1") {
+          currentChart = "line";
+          chartData = makeLineChart();
+        } else if (e.key === "2") {
+          currentChart = "bar";
+          chartData = makeBarChart();
+        } else if (e.key === "3") {
+          currentChart = "sine";
+          chartData = makeSineWave();
+        }
+        render();
+      });
+
+      canvas.addEventListener("click", () => {
+        color = [Math.random(), Math.random(), Math.random(), 1.0];
+        render();
+      });
+    }
+
+    function initShaderProgram(gl, vsSource, fsSource) {
+      const vertexShader = loadShader(gl, gl.VERTEX_SHADER, vsSource);
+      const fragmentShader = loadShader(gl, gl.FRAGMENT_SHADER, fsSource);
+      const shaderProgram = gl.createProgram();
+      gl.attachShader(shaderProgram, vertexShader);
+      gl.attachShader(shaderProgram, fragmentShader);
+      gl.linkProgram(shaderProgram);
+      if (!gl.getProgramParameter(shaderProgram, gl.LINK_STATUS)) {
+        alert('Unable to initialize shader program: ' + gl.getProgramInfoLog(shaderProgram));
+        return null;
+      }
+      return shaderProgram;
+    }
+
+    function loadShader(gl, type, source) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        alert('Error compiling shader: ' + gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    }
+
+    window.onload = main;
+  </script>
+</body>
+</html>
